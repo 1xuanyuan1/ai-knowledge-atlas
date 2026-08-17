@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.generated/
+.env
+.env.local
+public/content/
+coverage/
+test-results/
+playwright-report/

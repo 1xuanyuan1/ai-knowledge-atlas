@@ -1,0 +1,10 @@
+Use case: stylized-concept
+Asset type: website hero mascot illustration
+Primary request: an original friendly compact AI study robot happily holding an open notebook with one hand and pointing upward with the other, expressive round screen face, clever and encouraging personality
+Scene/backdrop: perfectly flat solid chroma-key bright green background, RGB 0 255 102, no gradient, no background objects
+Style/medium: charming hand-drawn educational poster illustration, slightly imperfect dark navy ink outlines, warm gouache and colored-pencil texture, clean readable silhouette
+Composition/framing: centered full character, generous empty padding on all sides, no cropping, square composition
+Color palette: cream white robot body, dark navy outlines, pastel coral cheeks, sunflower yellow, mint green and light blue details
+Lighting/mood: soft and cheerful, friendly study companion
+Constraints: original character design; no text; no letters; no numbers; no logos; no watermark; no signature; no frame; keep the chroma background completely uniform
+Avoid: photorealism, 3D render, glossy plastic, detailed scenery, extra characters, extra arms, busy background

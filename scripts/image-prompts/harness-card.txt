@@ -1,0 +1,10 @@
+Use case: stylized-concept
+Asset type: website learning-path card illustration
+Input images: Image 1 is the character and visual-style anchor
+Primary request: create a new spot illustration with the same small AI robot safely working inside a friendly engineering harness made of a toolbox, guardrail, checklist, test check mark and tiny observability gauge
+Scene/backdrop: perfectly flat solid chroma-key bright green background, RGB 0 255 102, no gradient
+Style/medium: hand-drawn educational poster spot illustration, imperfect dark navy ink lines, warm gouache and colored-pencil texture, simple iconic shapes
+Composition/framing: centered compact cluster, generous padding, strong silhouette, square composition
+Color palette: cream, dark navy, warm orange, sunflower yellow, mint green and pastel coral
+Constraints: preserve the robot's face, cream body, navy outlines and friendly personality from Image 1; create a new pose and composition; no text; no letters; no numbers; no logos; no watermark; no signature; no border; uniform chroma background
+Avoid: photorealism, 3D, industrial factory scenery, dense labels, complex background, extra characters

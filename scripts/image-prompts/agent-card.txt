@@ -1,0 +1,10 @@
+Use case: stylized-concept
+Asset type: website learning-path card illustration
+Input images: Image 1 is the character and visual-style anchor
+Primary request: create a new spot illustration with the same robot design and drawing style, now orchestrating a simple loop made of a brain, a memory notebook, a wrench tool and a check mark, connected by loose hand-drawn arrows
+Scene/backdrop: perfectly flat solid chroma-key bright green background, RGB 0 255 102, no gradient
+Style/medium: hand-drawn educational poster spot illustration, imperfect dark navy ink lines, warm gouache and colored-pencil texture, simple iconic shapes
+Composition/framing: centered compact cluster, generous padding, strong silhouette, square composition
+Color palette: cream, dark navy, mint green, pastel coral, sunflower yellow
+Constraints: preserve the robot's face, cream body, navy outlines and friendly personality from Image 1; create a new pose and composition; no text; no letters; no numbers; no logos; no watermark; no signature; no border; uniform chroma background
+Avoid: photorealism, 3D, dense infographic labels, complex scenery, extra characters
