@@ -1,7 +1,9 @@
 import type {
   ChoiceQuestion,
+  AssessmentAttempt,
   InterviewQuestion,
   KnowledgePoint,
+  LearningStage,
   PracticeSession,
   Question,
   QuestionStat,
@@ -35,6 +37,10 @@ function mapKnowledgePoint(row: Record<string, unknown>): KnowledgePoint {
     slug: String(row.slug),
     trackId: row.track_id as TrackId,
     title: String(row.title),
+    shortTitle: String(row.short_title ?? row.title),
+    stageId: String(row.stage_id ?? ''),
+    orderIndex: Number(row.order_index ?? 0),
+    prerequisiteIds: (row.prerequisite_ids as string[]) ?? [],
     summary: String(row.summary),
     difficulty: row.difficulty as KnowledgePoint['difficulty'],
     tags: (row.tags as string[]) ?? [],
@@ -42,6 +48,21 @@ function mapKnowledgePoint(row: Record<string, unknown>): KnowledgePoint {
     sourceRefs: (row.source_refs as SourceReference[]) ?? [],
     relatedIds: (row.related_ids as string[]) ?? [],
     articleMarkdown: row.article_markdown ? String(row.article_markdown) : undefined,
+  }
+}
+
+function mapLearningStage(row: Record<string, unknown>): LearningStage {
+  return {
+    id: String(row.id),
+    trackId: row.track_id as TrackId,
+    title: String(row.title),
+    intro: String(row.intro),
+    description: String(row.description),
+    objectives: (row.objectives as string[]) ?? [],
+    order: Number(row.order_index),
+    quizQuestionCount: Number(row.quiz_question_count),
+    passPercentage: Number(row.pass_percentage),
+    estimatedMinutes: Number(row.estimated_minutes),
   }
 }
 
@@ -85,11 +106,25 @@ export async function fetchKnowledgePoints(): Promise<KnowledgePoint[]> {
   const client = requireClient()
   const { data, error } = await client
     .from('knowledge_points')
-    .select('id, slug, track_id, title, summary, difficulty, tags, key_points, source_refs, related_ids')
-    .order('track_id')
-    .order('title')
+    .select('id, slug, track_id, title, short_title, stage_id, order_index, prerequisite_ids, summary, difficulty, tags, key_points, source_refs, related_ids')
+    .order('order_index')
   if (error) throw error
-  return (data ?? []).map((row) => mapKnowledgePoint(row))
+  const trackOrder: Record<TrackId, number> = { agent: 1, rag: 2, harness: 3 }
+  return (data ?? []).map((row) => mapKnowledgePoint(row)).sort((left, right) =>
+    trackOrder[left.trackId] - trackOrder[right.trackId] || left.orderIndex - right.orderIndex,
+  )
+}
+
+export async function fetchLearningStages(trackId?: TrackId): Promise<LearningStage[]> {
+  const client = requireClient()
+  let query = client.from('learning_stages').select('*').order('order_index')
+  if (trackId) query = query.eq('track_id', trackId)
+  const { data, error } = await query
+  if (error) throw error
+  const trackOrder: Record<TrackId, number> = { agent: 1, rag: 2, harness: 3 }
+  return (data ?? []).map((row) => mapLearningStage(row)).sort((left, right) =>
+    trackOrder[left.trackId] - trackOrder[right.trackId] || left.order - right.order,
+  )
 }
 
 export async function fetchKnowledgePoint(slug: string): Promise<KnowledgePoint | null> {
@@ -130,8 +165,53 @@ export async function fetchProgress(): Promise<UserProgress[]> {
     knowledgePointId: row.knowledge_point_id,
     status: row.status,
     viewedAt: row.viewed_at,
+    completedAt: row.completed_at ?? null,
     updatedAt: row.updated_at,
   }))
+}
+
+export async function completeKnowledgePoint(knowledgePointId: string) {
+  const client = requireClient()
+  await ensureAnonymousUser()
+  const { data, error } = await client.rpc('complete_knowledge_point', { p_knowledge_point_id: knowledgePointId })
+  if (error) throw error
+  return data
+}
+
+export async function fetchAssessmentAttempts(): Promise<AssessmentAttempt[]> {
+  const client = requireClient()
+  const user = await ensureAnonymousUser()
+  const { data, error } = await client
+    .from('assessment_attempts')
+    .select('*')
+    .eq('user_id', user.id)
+    .order('created_at', { ascending: false })
+  if (error) throw error
+  return (data ?? []).map((row) => ({
+    id: row.id,
+    scope: row.scope_type,
+    stageId: row.stage_id,
+    trackId: row.track_id,
+    questionIds: row.question_ids ?? [],
+    score: row.score,
+    passed: row.passed,
+    createdAt: row.created_at,
+  }))
+}
+
+export async function saveAssessmentAttempt(input: Omit<AssessmentAttempt, 'id' | 'createdAt'>) {
+  const client = requireClient()
+  const user = await ensureAnonymousUser()
+  const { error } = await client.from('assessment_attempts').insert({
+    user_id: user.id,
+    scope_type: input.scope,
+    stage_id: input.stageId,
+    track_id: input.trackId,
+    question_ids: input.questionIds,
+    score: input.score,
+    passed: input.passed,
+  })
+  if (error) throw error
 }
 
 export async function markKnowledgeViewed(knowledgePointId: string) {
@@ -269,7 +349,7 @@ export async function savePracticeSession(input: Omit<PracticeSession, 'id' | 'c
 export async function clearLearningData() {
   const client = requireClient()
   const user = await ensureAnonymousUser()
-  const tables = ['question_attempts', 'question_stats', 'practice_sessions', 'user_progress'] as const
+  const tables = ['question_attempts', 'question_stats', 'practice_sessions', 'assessment_attempts', 'user_progress'] as const
   for (const table of tables) {
     const { error } = await client.from(table).delete().eq('user_id', user.id)
     if (error) throw error

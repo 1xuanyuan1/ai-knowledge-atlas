@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router-dom'
 import { KnowledgeCard } from '../components/KnowledgeCard'
 import { EmptyState, ErrorState, LoadingState } from '../components/States'
 import { useAsync } from '../lib/hooks'
-import { fetchKnowledgePoints, fetchProgress, fetchTracks } from '../lib/repository'
+import { fetchKnowledgePoints, fetchLearningStages, fetchProgress, fetchTracks } from '../lib/repository'
 import type { Difficulty, TrackId } from '../types'
 
 export function KnowledgePage() {
@@ -14,12 +14,13 @@ export function KnowledgePage() {
   const difficulty = (params.get('difficulty') as Difficulty | null) ?? 'all'
   const status = params.get('status') ?? 'all'
   const state = useAsync(async () => {
-    const [tracks, points, progress] = await Promise.all([
+    const [tracks, stages, points, progress] = await Promise.all([
       fetchTracks(),
+      fetchLearningStages(),
       fetchKnowledgePoints(),
       fetchProgress().catch(() => []),
     ])
-    return { tracks, points, progress }
+    return { tracks, stages, points, progress }
   }, [])
 
   const filtered = useMemo(() => {
@@ -31,7 +32,8 @@ export function KnowledgePage() {
       const matchesTrack = track === 'all' || point.trackId === track
       const matchesDifficulty = difficulty === 'all' || point.difficulty === difficulty
       const pointStatus = progressMap.get(point.id)
-      const matchesStatus = status === 'all' || (status === 'unread' ? !pointStatus : pointStatus === status)
+      const completed = progressMap.get(point.id) && state.data?.progress.find((item) => item.knowledgePointId === point.id)?.completedAt
+      const matchesStatus = status === 'all' || (status === 'unread' ? !pointStatus : status === 'completed' ? Boolean(completed) : pointStatus === status)
       return matchesQuery && matchesTrack && matchesDifficulty && matchesStatus
     })
   }, [state.data, query, track, difficulty, status])
@@ -88,6 +90,7 @@ export function KnowledgePage() {
               <option value="viewed">已阅读</option>
               <option value="review">需巩固</option>
               <option value="mastered">已掌握</option>
+              <option value="completed">课程已完成</option>
             </select>
           </label>
         </div>
@@ -95,8 +98,19 @@ export function KnowledgePage() {
 
       <div className="result-summary"><strong>{filtered.length}</strong> 个知识点</div>
       {filtered.length ? (
-        <div className="knowledge-grid">
-          {filtered.map((point) => <KnowledgeCard key={point.id} point={point} status={progressMap.get(point.id)} />)}
+        <div className="knowledge-stage-groups">
+          {state.data.stages.map((stage) => {
+            const stagePoints = filtered.filter((point) => point.stageId === stage.id)
+            if (!stagePoints.length) return null
+            return (
+              <section className={`knowledge-stage-group track-${stage.trackId}`} key={stage.id}>
+                <header><span>{stage.title.split(' ')[0]}</span><div><h2>{stage.title.replace(/^\S+\s+/, '')}</h2><p>{stage.description}</p></div><strong>{stagePoints.length} 节</strong></header>
+                <div className="knowledge-grid ordered-grid">
+                  {stagePoints.map((point) => <KnowledgeCard key={point.id} point={point} status={progressMap.get(point.id)} />)}
+                </div>
+              </section>
+            )
+          })}
         </div>
       ) : (
         <EmptyState title="没有匹配的知识卡" description="换一个关键词，或放宽主题与难度筛选试试。" />

@@ -8,6 +8,7 @@ import remarkGfm from 'remark-gfm'
 import remarkParse from 'remark-parse'
 import { unified } from 'unified'
 import { visit } from 'unist-util-visit'
+import { curriculumManifest, curatedCrossTrackLinks } from './curriculum.mjs'
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const bundledSourceRoot = path.join(projectRoot, 'content-source')
@@ -103,6 +104,15 @@ function normalizeTitle(value) {
     .replace(/^\d+(?:\.\d+)?[、.\s]+/, '')
     .replace(/[：:？?！!（）()【】\[\]“”"'`*#]/g, '')
     .toLocaleLowerCase('zh-CN')
+}
+
+function shortTitle(value) {
+  return cleanText(value)
+    .replace(/^[\p{Extended_Pictographic}\uFE0F\s]+/gu, '')
+    .replace(/^第[一二三四五六七八九十\d]+章[：:\s]*/, '')
+    .replace(/^[一二三四五六七八九十]+、\s*/, '')
+    .replace(/^\d+(?:\.\d+)?[、.：:\s]+/, '')
+    .trim()
 }
 
 function inferDifficulty(title) {
@@ -320,6 +330,44 @@ function mergeKnowledgeSections(sections) {
       .slice(0, 4)
       .map((candidate) => candidate.id)
   }
+  for (const link of curatedCrossTrackLinks) {
+    const left = points.find((point) => point.track_id === link.left[0] && link.left[1].test(point.title))
+    const right = points.find((point) => point.track_id === link.right[0] && link.right[1].test(point.title))
+    if (!left || !right) continue
+    if (!left.related_ids.includes(right.id)) left.related_ids.push(right.id)
+    if (!right.related_ids.includes(left.id)) right.related_ids.push(left.id)
+  }
+  return points
+}
+
+function applyCurriculum(points) {
+  const assigned = new Set()
+  for (const track of tracks) {
+    const sourcePoints = points.filter((point) => point.track_id === track.id)
+    const stages = curriculumManifest
+      .filter((stage) => stage.track_id === track.id)
+      .sort((a, b) => a.order_index - b.order_index)
+    const ordered = []
+    for (const stage of stages) {
+      stage.source_indexes.forEach((sourceIndex) => {
+        const point = sourcePoints[sourceIndex - 1]
+        if (!point) throw new Error(`${stage.id} 引用了不存在的原始知识点 ${sourceIndex}`)
+        if (assigned.has(point.id)) throw new Error(`${point.id} 被重复分配到课程阶段`)
+        assigned.add(point.id)
+        ordered.push({ point, stage })
+      })
+    }
+    ordered.forEach(({ point, stage }, index) => {
+      point.short_title = shortTitle(point.title)
+      point.stage_id = stage.id
+      point.order_index = index + 1
+      point.prerequisite_ids = index === 0 ? [] : [ordered[index - 1].point.id]
+    })
+  }
+  if (assigned.size !== points.length) {
+    const missing = points.filter((point) => !assigned.has(point.id)).map((point) => point.id)
+    throw new Error(`存在未分配的知识点：${missing.join(', ')}`)
+  }
   return points
 }
 
@@ -330,7 +378,7 @@ function option(id, text) {
 function buildChoiceQuestions(points) {
   const questions = []
   for (const track of tracks) {
-    const trackPoints = points.filter((point) => point.track_id === track.id).slice(0, 24)
+    const trackPoints = points.filter((point) => point.track_id === track.id)
     trackPoints.forEach((point, index) => {
       const alternatives = trackPoints.filter((candidate) => candidate.id !== point.id)
       const sourceRef = point.source_refs[0]
@@ -500,7 +548,8 @@ function validateSeed(seed) {
   if (questionIds.size !== seed.questions.length) errors.push('题目 ID 不唯一')
   const choiceCount = seed.questions.filter((question) => question.kind === 'choice').length
   const interviewCount = seed.questions.filter((question) => question.kind === 'interview').length
-  if (choiceCount < 60) errors.push(`客观题不足 60 道：${choiceCount}`)
+  if (seed.knowledge_points.length !== 100) errors.push(`知识点必须恰好为 100 个：${seed.knowledge_points.length}`)
+  if (choiceCount < 100) errors.push(`客观题不足 100 道：${choiceCount}`)
   if (interviewCount < 60) errors.push(`自由题不足 60 道：${interviewCount}`)
   for (const track of tracks) {
     const trackChoices = seed.questions.filter((question) => question.kind === 'choice' && question.track_id === track.id).length
@@ -510,7 +559,39 @@ function validateSeed(seed) {
   }
   for (const point of seed.knowledge_points) {
     for (const relatedId of point.related_ids) if (!pointIds.has(relatedId)) errors.push(`${point.id} 引用了缺失的关联知识点`)
+    if (!point.stage_id || !Number.isInteger(point.order_index)) errors.push(`${point.id} 缺少课程阶段或顺序`)
+    for (const prerequisiteId of point.prerequisite_ids) {
+      if (!pointIds.has(prerequisiteId)) errors.push(`${point.id} 引用了缺失的前置知识点`)
+    }
+    if (!seed.questions.some((question) => question.kind === 'choice' && question.knowledge_point_ids.includes(point.id))) {
+      errors.push(`${point.id} 没有对应客观题`)
+    }
   }
+  const stageIds = new Set(seed.learning_stages.map((stage) => stage.id))
+  if (stageIds.size !== seed.learning_stages.length) errors.push('课程阶段 ID 不唯一')
+  for (const point of seed.knowledge_points) if (!stageIds.has(point.stage_id)) errors.push(`${point.id} 的课程阶段不存在`)
+  for (const stage of seed.learning_stages) {
+    const stagePointIds = seed.knowledge_points.filter((point) => point.stage_id === stage.id).map((point) => point.id)
+    const stageChoices = seed.questions.filter((question) =>
+      question.kind === 'choice' && question.knowledge_point_ids.some((id) => stagePointIds.includes(id)),
+    )
+    if (stageChoices.length < 3) errors.push(`${stage.id} 客观题不足 3 道`)
+  }
+  const visiting = new Set()
+  const visited = new Set()
+  const byId = new Map(seed.knowledge_points.map((point) => [point.id, point]))
+  function visitPrerequisites(id) {
+    if (visiting.has(id)) return false
+    if (visited.has(id)) return true
+    visiting.add(id)
+    for (const prerequisiteId of byId.get(id)?.prerequisite_ids ?? []) {
+      if (!visitPrerequisites(prerequisiteId)) return false
+    }
+    visiting.delete(id)
+    visited.add(id)
+    return true
+  }
+  for (const id of pointIds) if (!visitPrerequisites(id)) errors.push(`前置关系存在环：${id}`)
   for (const question of seed.questions) {
     if (!question.source_ref?.documentTitle) errors.push(`${question.id} 缺少出处`)
     if (question.kind === 'choice' && (!question.options.length || !question.correct_option_ids.length)) {
@@ -529,13 +610,14 @@ async function main() {
 
   const sections = []
   for (const document of documents) sections.push(...(await extractKnowledgePoints(document)))
-  const knowledgePoints = mergeKnowledgeSections(sections)
+  const knowledgePoints = applyCurriculum(mergeKnowledgeSections(sections))
   const choiceQuestions = buildChoiceQuestions(knowledgePoints)
   const generatedInterviews = buildInterviewQuestions(knowledgePoints)
   const sourceInterviews = await extractInterviewQuestions(knowledgePoints)
   const seed = {
     generated_at: new Date().toISOString(),
     tracks,
+    learning_stages: curriculumManifest.map(({ source_indexes: _sourceIndexes, ...stage }) => stage),
     knowledge_points: knowledgePoints,
     questions: [...choiceQuestions, ...generatedInterviews, ...sourceInterviews],
   }

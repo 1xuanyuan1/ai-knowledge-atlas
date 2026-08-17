@@ -26,7 +26,13 @@ function applyFilters(rows: Record<string, unknown>[], url: URL) {
   return filtered.slice(0, limit)
 }
 
-async function mockSupabase(page: Page) {
+type MockState = {
+  progress: Record<string, unknown>[]
+  assessments: Record<string, unknown>[]
+}
+
+async function mockSupabase(page: Page, initial?: Partial<MockState>) {
+  const state: MockState = { progress: [...(initial?.progress ?? [])], assessments: [...(initial?.assessments ?? [])] }
   await page.route('http://127.0.0.1:54321/**', async (route) => {
     const request = route.request()
     const url = new URL(request.url())
@@ -57,15 +63,37 @@ async function mockSupabase(page: Page) {
     }
     const table = url.pathname.split('/').filter(Boolean).at(-1) ?? ''
     if (request.method() !== 'GET') {
-      await route.fulfill({ status: 201, contentType: 'application/json', body: '[]' })
+      const body = request.postDataJSON?.() as Record<string, unknown> | Record<string, unknown>[] | null
+      const rows = Array.isArray(body) ? body : body ? [body] : []
+      if (url.pathname.endsWith('/rpc/complete_knowledge_point')) {
+        const pointId = String(rows[0]?.p_knowledge_point_id ?? '')
+        const now = new Date().toISOString()
+        const existing = state.progress.find((row) => row.knowledge_point_id === pointId)
+        if (existing) Object.assign(existing, { status: 'mastered', completed_at: now, updated_at: now })
+        else state.progress.push({ user_id: '11111111-1111-4111-8111-111111111111', knowledge_point_id: pointId, status: 'mastered', viewed_at: now, completed_at: now, updated_at: now })
+      } else if (table === 'user_progress') {
+        rows.forEach((row) => {
+          const existing = state.progress.find((candidate) => candidate.knowledge_point_id === row.knowledge_point_id)
+          if (!existing) state.progress.push({ ...row, completed_at: row.completed_at ?? null })
+        })
+      } else if (table === 'assessment_attempts') {
+        rows.forEach((row, index) => state.assessments.unshift({ ...row, id: `assessment-${state.assessments.length + index}`, created_at: new Date().toISOString() }))
+      }
+      await route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(rows) })
       return
     }
     const source = table === 'tracks'
       ? seed.tracks
+      : table === 'learning_stages'
+        ? seed.learning_stages
       : table === 'knowledge_points'
         ? seed.knowledge_points
         : table === 'questions'
           ? seed.questions
+          : table === 'user_progress'
+            ? state.progress
+            : table === 'assessment_attempts'
+              ? state.assessments
           : []
     const rows = applyFilters(source, url)
     const wantsObject = request.headers().accept?.includes('application/vnd.pgrst.object')
@@ -76,15 +104,27 @@ async function mockSupabase(page: Page) {
       headers: { 'content-range': `0-${Math.max(0, rows.length - 1)}/${rows.length}` },
     })
   })
+  return state
 }
 
 test.beforeAll(() => mkdirSync(screenshotDir, { recursive: true }))
-test.beforeEach(async ({ page }) => mockSupabase(page))
+test.beforeEach(async ({ page }, testInfo) => {
+  if (testInfo.title.includes('通过阶段小测')) {
+    const now = new Date().toISOString()
+    const firstStageIds = seed.knowledge_points.filter((point: { stage_id: string }) => point.stage_id === 'agent-a1').map((point: { id: string }) => point.id)
+    await mockSupabase(page, {
+      progress: firstStageIds.map((id: string) => ({ user_id: '11111111-1111-4111-8111-111111111111', knowledge_point_id: id, status: 'mastered', viewed_at: now, completed_at: now, updated_at: now })),
+    })
+  } else await mockSupabase(page)
+})
 
 test('浏览知识地图、筛选知识点并打开详情', async ({ page }) => {
   await page.goto('/#/')
   await expect(page.getByRole('heading', { name: /把零散的 AI 知识/ })).toBeVisible()
-  await expect(page.getByText('Agent 智能体')).toBeVisible()
+  await expect(page.locator('.track-card-agent').getByText('Agent 智能体')).toBeVisible()
+  await expect(page.locator('.desktop-knowledge-graph')).toBeVisible()
+  await page.locator('.atlas-node-stage').first().click()
+  await expect(page.locator('.atlas-node-point').first()).toBeVisible()
   await page.screenshot({ path: path.join(screenshotDir, 'home-desktop.png'), fullPage: true })
 
   await page.getByRole('link', { name: /知识点/ }).first().click()
@@ -94,6 +134,41 @@ test('浏览知识地图、筛选知识点并打开详情', async ({ page }) => 
   await page.locator('.knowledge-card .card-link').first().click()
   await expect(page.getByText('内容出处')).toBeVisible()
   await expect(page.locator('.markdown-body')).not.toBeEmpty()
+})
+
+test('主线一次只解锁一节，完成后继续到下一节', async ({ page }) => {
+  await page.goto('/#/learn/agent')
+  await expect(page.getByRole('heading', { name: 'Agent 智能体 学习路线' })).toBeVisible()
+  const lessons = page.locator('.route-lessons li')
+  await expect(lessons.nth(0)).not.toHaveClass(/is-locked/)
+  await expect(lessons.nth(1)).toHaveClass(/is-locked/)
+  await lessons.nth(0).getByRole('link').click()
+  await page.getByRole('button', { name: /学完并继续/ }).click()
+  await expect(page).toHaveURL(/knowledge\/agent-1-1/)
+  await expect(page.getByText('第 2 / 34 节')).toBeVisible()
+})
+
+test('未完成阶段时阶段小测保持锁定', async ({ page }) => {
+  await page.goto('/#/exam/stage/agent-a1')
+  await expect(page.getByRole('heading', { name: /尚未解锁/ })).toBeVisible()
+  await expect(page.getByText(/完成本阶段全部知识点/)).toBeVisible()
+})
+
+test('通过阶段小测后刷新仍保留最佳成绩', async ({ page }) => {
+  await page.goto('/#/exam/stage/agent-a1')
+  await page.getByRole('button', { name: /开始考试/ }).click()
+  for (let index = 0; index < 3; index += 1) {
+    const prompt = await page.locator('.question-card h1').innerText()
+    const question = seed.questions.find((candidate: { prompt: string; kind: string }) => candidate.kind === 'choice' && candidate.prompt === prompt)
+    for (const optionId of question.correct_option_ids) {
+      await page.locator(`.option-button[data-option-id="${optionId}"]`).click()
+    }
+    await page.getByRole('button', { name: index === 2 ? /交卷/ : /下一题/ }).click()
+  }
+  await expect(page.getByRole('heading', { name: '考试通过！' })).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('历史最佳')).toBeVisible()
+  await expect(page.getByText('100', { exact: true })).toBeVisible()
 })
 
 test('完成一轮客观题并获得云端结果页', async ({ page }) => {

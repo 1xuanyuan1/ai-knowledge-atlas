@@ -233,6 +233,7 @@ export function PracticePage() {
               return (
                 <button
                   type="button"
+                  data-option-id={option.id}
                   className={`option-button ${checked ? 'selected' : ''} ${isCorrectOption ? 'correct' : ''} ${isWrongSelection ? 'wrong' : ''}`}
                   key={option.id}
                   onClick={() => toggleOption(option.id)}

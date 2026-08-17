@@ -8,6 +8,8 @@ const KnowledgePage = lazy(() => import('./pages/KnowledgePage').then((module) =
 const KnowledgeDetailPage = lazy(() => import('./pages/KnowledgeDetailPage').then((module) => ({ default: module.KnowledgeDetailPage })))
 const PracticePage = lazy(() => import('./pages/PracticePage').then((module) => ({ default: module.PracticePage })))
 const ReviewPage = lazy(() => import('./pages/ReviewPage').then((module) => ({ default: module.ReviewPage })))
+const LearningPathPage = lazy(() => import('./pages/LearningPathPage').then((module) => ({ default: module.LearningPathPage })))
+const AssessmentPage = lazy(() => import('./pages/AssessmentPage').then((module) => ({ default: module.AssessmentPage })))
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage').then((module) => ({ default: module.NotFoundPage })))
 
 export default function App() {
@@ -18,6 +20,9 @@ export default function App() {
           <Route index element={<HomePage />} />
           <Route path="knowledge" element={<KnowledgePage />} />
           <Route path="knowledge/:slug" element={<KnowledgeDetailPage />} />
+          <Route path="learn/:trackId" element={<LearningPathPage />} />
+          <Route path="exam/stage/:stageId" element={<AssessmentPage scope="stage" />} />
+          <Route path="exam/track/:trackId" element={<AssessmentPage scope="track" />} />
           <Route path="practice" element={<PracticePage />} />
           <Route path="review" element={<ReviewPage />} />
           <Route path="404" element={<NotFoundPage />} />

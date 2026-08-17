@@ -30,6 +30,7 @@ async function upsertInBatches(table, rows, onConflict = 'id') {
 }
 
 await upsertInBatches('tracks', seed.tracks)
+await upsertInBatches('learning_stages', seed.learning_stages)
 await upsertInBatches('knowledge_points', seed.knowledge_points)
 await upsertInBatches('questions', seed.questions)
 console.log('Supabase 内容导入完成。')

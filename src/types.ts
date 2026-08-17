@@ -12,6 +12,19 @@ export interface Track {
   order: number
 }
 
+export interface LearningStage {
+  id: string
+  trackId: TrackId
+  title: string
+  intro: string
+  description: string
+  objectives: string[]
+  order: number
+  quizQuestionCount: number
+  passPercentage: number
+  estimatedMinutes: number
+}
+
 export interface SourceReference {
   documentId: string
   documentTitle: string
@@ -24,6 +37,10 @@ export interface KnowledgePoint {
   slug: string
   trackId: TrackId
   title: string
+  shortTitle: string
+  stageId: string
+  orderIndex: number
+  prerequisiteIds: string[]
   summary: string
   difficulty: Difficulty
   tags: string[]
@@ -73,7 +90,21 @@ export interface UserProgress {
   knowledgePointId: string
   status: MasteryStatus
   viewedAt: string
+  completedAt: string | null
   updatedAt: string
+}
+
+export type AssessmentScope = 'stage' | 'track'
+
+export interface AssessmentAttempt {
+  id: string
+  scope: AssessmentScope
+  stageId: string | null
+  trackId: TrackId
+  questionIds: string[]
+  score: number
+  passed: boolean
+  createdAt: string
 }
 
 export interface QuestionStat {
