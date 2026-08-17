@@ -109,7 +109,15 @@ async function mockSupabase(page: Page, initial?: Partial<MockState>) {
 
 test.beforeAll(() => mkdirSync(screenshotDir, { recursive: true }))
 test.beforeEach(async ({ page }, testInfo) => {
-  if (testInfo.title.includes('通过阶段小测')) {
+  if (testInfo.title.includes('通过方向大考')) {
+    const now = new Date().toISOString()
+    const agentPoints = seed.knowledge_points.filter((point: { track_id: string }) => point.track_id === 'agent')
+    const agentStages = seed.learning_stages.filter((stage: { track_id: string }) => stage.track_id === 'agent')
+    await mockSupabase(page, {
+      progress: agentPoints.map((point: { id: string }) => ({ user_id: '11111111-1111-4111-8111-111111111111', knowledge_point_id: point.id, status: 'mastered', viewed_at: now, completed_at: now, updated_at: now })),
+      assessments: agentStages.map((stage: { id: string }, index: number) => ({ id: `stage-pass-${index}`, user_id: '11111111-1111-4111-8111-111111111111', scope_type: 'stage', stage_id: stage.id, track_id: 'agent', question_ids: [], score: 100, passed: true, created_at: now })),
+    })
+  } else if (testInfo.title.includes('通过阶段小测')) {
     const now = new Date().toISOString()
     const firstStageIds = seed.knowledge_points.filter((point: { stage_id: string }) => point.stage_id === 'agent-a1').map((point: { id: string }) => point.id)
     await mockSupabase(page, {
@@ -169,6 +177,25 @@ test('通过阶段小测后刷新仍保留最佳成绩', async ({ page }) => {
   await page.reload()
   await expect(page.getByText('历史最佳')).toBeVisible()
   await expect(page.getByText('100', { exact: true })).toBeVisible()
+})
+
+test('通过方向大考后刷新仍显示方向徽章', async ({ page }) => {
+  await page.goto('/#/exam/track/agent')
+  await expect(page.getByRole('heading', { name: 'Agent 方向大考' })).toBeVisible()
+  await page.getByRole('button', { name: /开始考试/ }).click()
+  for (let index = 0; index < 15; index += 1) {
+    const prompt = await page.locator('.question-card h1').innerText()
+    const question = seed.questions.find((candidate: { prompt: string; kind: string }) => candidate.kind === 'choice' && candidate.prompt === prompt)
+    for (const optionId of question.correct_option_ids) {
+      await page.locator(`.option-button[data-option-id="${optionId}"]`).click()
+    }
+    await page.getByRole('button', { name: index === 14 ? /交卷/ : /下一题/ }).click()
+  }
+  await expect(page.getByText('恭喜获得 Agent 方向徽章。')).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('历史最佳')).toBeVisible()
+  await page.goto('/#/learn/agent')
+  await expect(page.getByText('方向徽章已获得')).toBeVisible()
 })
 
 test('完成一轮客观题并获得云端结果页', async ({ page }) => {
