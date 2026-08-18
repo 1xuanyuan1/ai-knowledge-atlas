@@ -332,6 +332,28 @@ select { min-width: 120px; height: 42px; padding: 0 32px 0 11px; color: var(--in
 .markdown-body th, .markdown-body td { padding: 10px; border: 1px solid rgba(23, 51, 82, 0.22); text-align: left; }
 .markdown-body th { background: rgba(140, 200, 168, 0.17); }
 .markdown-body img { display: block; max-height: 600px; margin: 24px auto; object-fit: contain; border-radius: 7px; box-shadow: 3px 4px 0 rgba(23, 51, 82, 0.08); }
+.zoomable-image-trigger { position: relative; display: block; width: fit-content; max-width: 100%; margin: 24px auto; padding: 0; color: #fff; background: transparent; border: 0; border-radius: 7px; cursor: zoom-in; }
+.zoomable-image-trigger img { margin: 0; transition: filter 160ms ease, transform 160ms ease; }
+.zoomable-image-trigger:hover img, .zoomable-image-trigger:focus-visible img { filter: brightness(0.86); transform: translateY(-1px); }
+.zoomable-image-hint { position: absolute; right: 10px; bottom: 10px; display: inline-flex; align-items: center; gap: 5px; padding: 6px 9px; color: #fff; background: rgba(10, 29, 47, 0.78); border: 1px solid rgba(255, 255, 255, 0.42); border-radius: 6px; box-shadow: 0 2px 8px rgba(5, 16, 27, 0.24); font-size: 11px; font-weight: 700; line-height: 1; opacity: 0; transform: translateY(4px); transition: 160ms ease; pointer-events: none; }
+.zoomable-image-hint svg { width: 14px; height: 14px; }
+.zoomable-image-trigger:hover .zoomable-image-hint, .zoomable-image-trigger:focus-visible .zoomable-image-hint { opacity: 1; transform: translateY(0); }
+
+.image-lightbox { position: fixed; inset: 0; z-index: 1000; display: grid; grid-template-rows: 64px minmax(0, 1fr) 44px; padding: 0 24px; color: #fff; background: rgba(7, 20, 34, 0.94); backdrop-filter: blur(8px); }
+.image-lightbox-toolbar { align-self: center; justify-self: center; display: flex; align-items: center; gap: 7px; padding: 5px; background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 10px; }
+.image-lightbox-toolbar button, .image-lightbox-close { display: grid; place-items: center; width: 36px; height: 36px; padding: 0; color: #fff; background: transparent; border: 0; border-radius: 7px; }
+.image-lightbox-toolbar button:hover:not(:disabled), .image-lightbox-toolbar button:focus-visible, .image-lightbox-close:hover, .image-lightbox-close:focus-visible { background: rgba(255, 255, 255, 0.16); }
+.image-lightbox-toolbar button:disabled { opacity: 0.34; cursor: not-allowed; }
+.image-lightbox-toolbar svg, .image-lightbox-close svg { width: 19px; height: 19px; }
+.image-lightbox-toolbar output { min-width: 50px; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
+.image-lightbox-close { position: absolute; top: 14px; right: 18px; }
+.image-lightbox-stage { min-width: 0; min-height: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; border-radius: 10px; cursor: zoom-in; touch-action: none; }
+.image-lightbox-stage.is-zoomed { cursor: grab; }
+.image-lightbox-stage.is-dragging { cursor: grabbing; }
+.image-lightbox-image { max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; transform-origin: center; will-change: transform; transition: transform 140ms ease-out; }
+.image-lightbox-stage.is-dragging .image-lightbox-image { transition: none; }
+.image-lightbox-help { align-self: center; margin: 0; text-align: center; color: rgba(255, 255, 255, 0.72); font-size: 12px; }
+.image-lightbox-help span { margin: 0 7px; color: rgba(255, 255, 255, 0.36); }
 .markdown-body a { display: inline-flex; align-items: center; gap: 3px; color: #9a551d; text-decoration: underline; }
 .source-box { margin: 0 62px 48px; padding: 20px; border: 1px dashed rgba(23, 51, 82, 0.35); border-radius: 8px; background: rgba(255, 255, 255, 0.35); }
 .source-box h2 { margin: 0 0 12px; display: flex; align-items: center; gap: 7px; font-size: 16px; }
@@ -644,6 +666,11 @@ select { min-width: 120px; height: 42px; padding: 0 32px 0 11px; color: var(--in
   .markdown-body { padding: 5px 21px 34px; font-size: 14px; }
   .markdown-body h2 { font-size: 23px; }
   .markdown-body table { display: block; overflow-x: auto; }
+  .zoomable-image-hint { opacity: 1; transform: translateY(0); }
+  .image-lightbox { grid-template-rows: 58px minmax(0, 1fr) 58px; padding: 0 10px; }
+  .image-lightbox-toolbar { justify-self: start; }
+  .image-lightbox-close { top: 11px; right: 10px; }
+  .image-lightbox-help { max-width: 260px; justify-self: center; line-height: 1.5; }
   .source-box { margin: 0 19px 28px; }
   .source-box p { display: grid; }
   .practice-setup { padding: 22px; }

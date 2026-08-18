@@ -144,6 +144,36 @@ test('浏览知识地图、筛选知识点并打开详情', async ({ page }) => 
   await expect(page.locator('.markdown-body')).not.toBeEmpty()
 })
 
+test('文章图片可放大并拖动查看细节', async ({ page }) => {
+  const pointWithImage = seed.knowledge_points.find((point: { article_markdown: string }) => point.article_markdown.includes('!['))
+  if (!pointWithImage) throw new Error('没有找到包含图片的知识点。')
+  await page.goto(`/#/knowledge/${pointWithImage.slug}`)
+
+  const imageTrigger = page.locator('.zoomable-image-trigger').first()
+  await expect(imageTrigger).toBeVisible()
+  await imageTrigger.click()
+  await expect(page.getByRole('dialog', { name: /查看大图/ })).toBeVisible()
+
+  await page.getByRole('button', { name: '放大图片' }).click()
+  await page.getByRole('button', { name: '放大图片' }).click()
+  await expect(page.locator('.image-lightbox-toolbar output')).toHaveText('200%')
+
+  const stage = page.locator('.image-lightbox-stage')
+  const image = page.locator('.image-lightbox-image')
+  const initialTransform = await image.getAttribute('style')
+  const bounds = await stage.boundingBox()
+  if (!bounds) throw new Error('无法获取大图舞台尺寸。')
+  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(bounds.x + bounds.width / 2 - 100, bounds.y + bounds.height / 2 - 80)
+  await page.mouse.up()
+  await expect.poll(() => image.getAttribute('style')).not.toBe(initialTransform)
+  await page.screenshot({ path: path.join(screenshotDir, 'image-lightbox-desktop.png') })
+
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog', { name: /查看大图/ })).toBeHidden()
+})
+
 test('主线一次只解锁一节，完成后继续到下一节', async ({ page }) => {
   await page.goto('/#/learn/agent')
   await expect(page.getByRole('heading', { name: 'Agent 智能体 学习路线' })).toBeVisible()

@@ -5,6 +5,7 @@ import { Link, useParams } from 'react-router-dom'
 import remarkGfm from 'remark-gfm'
 import { KnowledgeCard } from '../components/KnowledgeCard'
 import { ErrorState, LoadingState } from '../components/States'
+import { ZoomableImage } from '../components/ZoomableImage'
 import { useAsync } from '../lib/hooks'
 import { completedPointIds, isKnowledgeUnlocked, orderedPoints } from '../lib/learning'
 import { completeKnowledgePoint, fetchAssessmentAttempts, fetchKnowledgePoint, fetchKnowledgePoints, fetchLearningStages, fetchProgress, markKnowledgeViewed } from '../lib/repository'
@@ -92,7 +93,7 @@ export function KnowledgeDetailPage() {
           <ReactMarkdown
             remarkPlugins={[remarkGfm]}
             components={{
-              img: ({ alt, ...props }) => <img {...props} alt={alt ?? ''} loading="lazy" />,
+              img: ({ alt, node: _node, ...props }) => <ZoomableImage {...props} alt={alt ?? ''} />,
               a: ({ children, ...props }) => <a {...props} target="_blank" rel="noreferrer">{children}<ExternalLink size={13} /></a>,
             }}
           >
